@@ -1,27 +1,65 @@
 
-name: Diagnostico ScreenLink
+name: Build ScreenLink APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
 
 jobs:
-  diagnostico:
+  build:
     runs-on: ubuntu-latest
 
     steps:
       - name: Baixar repositorio
         uses: actions/checkout@v4
 
-      - name: Mostrar estrutura
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Localizar projeto ScreenLink
+        shell: bash
         run: |
-          echo "DIRETORIO ATUAL:"
-          pwd
+          if [ -f "settings.gradle.kts" ]; then
+            DIR="."
+          elif [ -f "ScreenLink/settings.gradle.kts" ]; then
+            DIR="ScreenLink"
+          else
+            echo "Projeto nao encontrado!"
+            echo "Arquivos encontrados:"
+            find . -maxdepth 4 -type f | sort
+            exit 1
+          fi
 
-          echo "ARQUIVOS DA RAIZ:"
-          ls -la
+          echo "Projeto encontrado em: $DIR"
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
 
-          echo "TODOS OS ARQUIVOS:"
-          find . -maxdepth 6 -type f | sort
+      - name: Verificar arquivos Gradle
+        run: |
+          test -f "$PROJECT_DIR/build.gradle.kts"
+          test -f "$PROJECT_DIR/app/build.gradle.kts"
+          test -f "$PROJECT_DIR/settings.gradle.kts"
 
-          echo "PROCURANDO GRADLE:"
-          find . -type f -name "settings.gradle*" -print
+      - name: Compilar APK
+        run: |
+          gradle -p "$PROJECT_DIR" assembleDebug
+
+      - name: Publicar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScreenLink-1.3-APK
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
