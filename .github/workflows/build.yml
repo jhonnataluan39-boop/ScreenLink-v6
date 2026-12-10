@@ -1,12 +1,10 @@
 
-name: Build ScreenLink APK
+name: Build ScreenLink 1.3
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-      - master
+    branches: [main, master]
 
 permissions:
   contents: read
@@ -25,33 +23,43 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Configurar Gradle 8.7
+      - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Localizar projeto ScreenLink
+      - name: Extrair projeto automaticamente
         shell: bash
         run: |
-          if [ -f "settings.gradle.kts" ]; then
-            DIR="."
-          elif [ -f "ScreenLink/settings.gradle.kts" ]; then
-            DIR="ScreenLink"
-          else
-            echo "Projeto nao encontrado!"
-            echo "Arquivos encontrados:"
-            find . -maxdepth 4 -type f | sort
+          ZIP=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
+
+          if [ -z "$ZIP" ]; then
+            echo "ZIP do projeto nao encontrado!"
             exit 1
           fi
 
-          echo "Projeto encontrado em: $DIR"
+          echo "Extraindo: $ZIP"
+          mkdir -p extracted
+          unzip -q "$ZIP" -d extracted
+
+          FILE=$(find extracted -type f \
+            -name "settings.gradle.kts" | head -n 1)
+
+          if [ -z "$FILE" ]; then
+            echo "settings.gradle.kts nao encontrado!"
+            find extracted -maxdepth 5 -type f
+            exit 1
+          fi
+
+          DIR=$(dirname "$FILE")
+
+          echo "Projeto encontrado: $DIR"
           echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
 
-      - name: Verificar arquivos Gradle
+      - name: Verificar projeto
         run: |
           test -f "$PROJECT_DIR/build.gradle.kts"
           test -f "$PROJECT_DIR/app/build.gradle.kts"
-          test -f "$PROJECT_DIR/settings.gradle.kts"
 
       - name: Compilar APK
         run: |
@@ -61,5 +69,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ScreenLink-1.3-APK
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          path: extracted/ScreenLink/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
